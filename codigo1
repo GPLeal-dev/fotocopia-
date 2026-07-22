@@ -1,0 +1,245 @@
+"""Aplicação gráfica da Copiadora do Gabriel """
+
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+
+SERVICOS = {
+    "DIG": ("Digitação", 1.10),
+    "ICO": ("Impressão colorida", 1.00),
+    "IPB": ("Impressão preto e branco", 0.40),
+    "FOT": ("Fotocópia", 0.20),
+}
+EXTRAS = {
+    "Sem encadernação": 0.00,
+    "Encadernação simples": 15.00,
+    "Encadernação capa dura": 40.00,
+}
+
+
+def calcular_paginas_cobraveis(paginas: int) -> tuple[float, int]:
+    """Retorna a quantidade cobrável e o desconto aplicável."""
+    if paginas < 20:
+        return float(paginas), 0
+    if paginas < 200:
+        return paginas * 0.85, 15
+    if paginas < 2000:
+        return paginas * 0.80, 20
+    return paginas * 0.75, 25
+
+
+class CopiadoraApp(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Copiadora Gabriel Peres Leal")
+        self.geometry("830x630")
+        self.minsize(760, 570)
+        self.configure(bg="#f4f7fb")
+
+        self.servico = tk.StringVar(value="DIG")
+        self.paginas = tk.StringVar(value="1")
+        self.extra = tk.StringVar(value="Sem encadernação")
+        self.status = tk.StringVar(value="Selecione as opções e clique em Calcular pedido.")
+        self.resultado = tk.StringVar(value="R$ 0,00")
+        self.detalhes = tk.StringVar(value="Nenhum cálculo realizado.")
+        self.forma_pagamento = tk.StringVar(value="PIX")
+        self.pedidos = []
+
+        self._configurar_estilo()
+        self._montar_interface()
+        self._atualizar_previa()
+
+    def _configurar_estilo(self):
+        estilo = ttk.Style(self)
+        estilo.theme_use("clam")
+        estilo.configure("Title.TLabel", font=("Segoe UI", 20, "bold"), foreground="#163b65", background="#f4f7fb")
+        estilo.configure("Sub.TLabel", font=("Segoe UI", 10), foreground="#52677d", background="#f4f7fb")
+        estilo.configure("Card.TLabelframe", background="white", borderwidth=1, relief="solid")
+        estilo.configure("Card.TLabelframe.Label", font=("Segoe UI", 11, "bold"), foreground="#163b65", background="white")
+        estilo.configure("TRadiobutton", font=("Segoe UI", 10), background="white")
+        estilo.configure("Accent.TButton", font=("Segoe UI", 11, "bold"), foreground="white", background="#146c94", padding=9)
+        estilo.map("Accent.TButton", background=[("active", "#0c5578")])
+        estilo.configure("Secondary.TButton", font=("Segoe UI", 10), padding=8)
+
+    def _montar_interface(self):
+        topo = ttk.Frame(self, padding=(28, 20, 28, 8))
+        topo.pack(fill="x")
+        ttk.Label(topo, text="Copiadora do Gabriel", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(topo, text="Monte seu pedido, veja os descontos automaticamente e adicione-o ao histórico.", style="Sub.TLabel").pack(anchor="w", pady=(3, 0))
+
+        corpo = ttk.Frame(self, padding=(28, 10, 28, 12))
+        corpo.pack(fill="both", expand=True)
+        corpo.columnconfigure(0, weight=3)
+        corpo.columnconfigure(1, weight=2)
+        corpo.rowconfigure(0, weight=1)
+
+        esquerda = ttk.Frame(corpo)
+        esquerda.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+
+        quadro_servicos = ttk.LabelFrame(esquerda, text="  1. Serviço  ", style="Card.TLabelframe", padding=14)
+        quadro_servicos.pack(fill="x", pady=(0, 12))
+        for codigo, (nome, preco) in SERVICOS.items():
+            texto = f"{codigo} — {nome}  |  R$ {preco:,.2f} por página".replace(",", "X").replace(".", ",").replace("X", ".")
+            ttk.Radiobutton(quadro_servicos, text=texto, variable=self.servico, value=codigo, command=self._atualizar_previa).pack(anchor="w", pady=3)
+
+        quadro_paginas = ttk.LabelFrame(esquerda, text="  2. Quantidade de páginas  ", style="Card.TLabelframe", padding=14)
+        quadro_paginas.pack(fill="x", pady=(0, 12))
+        linha_paginas = ttk.Frame(quadro_paginas)
+        linha_paginas.pack(fill="x")
+        ttk.Label(linha_paginas, text="Número de páginas:").pack(side="left")
+        entrada = ttk.Spinbox(linha_paginas, from_=1, to=20000, textvariable=self.paginas, width=10, justify="center", command=self._atualizar_previa)
+        entrada.pack(side="left", padx=10)
+        entrada.bind("<KeyRelease>", lambda _evento: self._atualizar_previa())
+        ttk.Label(quadro_paginas, text="Desconto: 15% a partir de 20; 20% a partir de 200; 25% a partir de 2.000 páginas.", style="Sub.TLabel").pack(anchor="w", pady=(8, 0))
+
+        quadro_extra = ttk.LabelFrame(esquerda, text="  3. Encadernação  ", style="Card.TLabelframe", padding=14)
+        quadro_extra.pack(fill="x")
+        for nome, valor in EXTRAS.items():
+            ttk.Radiobutton(quadro_extra, text=f"{nome}  |  R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."), variable=self.extra, value=nome, command=self._atualizar_previa).pack(anchor="w", pady=3)
+
+        direita = ttk.LabelFrame(corpo, text="  Resumo do pedido  ", style="Card.TLabelframe", padding=18)
+        direita.grid(row=0, column=1, sticky="nsew")
+        ttk.Label(direita, text="TOTAL A PAGAR", font=("Segoe UI", 10, "bold"), foreground="#52677d", background="white").pack(anchor="w")
+        ttk.Label(direita, textvariable=self.resultado, font=("Segoe UI", 27, "bold"), foreground="#146c94", background="white").pack(anchor="w", pady=(2, 12))
+        ttk.Separator(direita).pack(fill="x", pady=(0, 12))
+        ttk.Label(direita, textvariable=self.detalhes, wraplength=250, justify="left", background="white", foreground="#31465a").pack(anchor="w")
+        ttk.Button(direita, text="Calcular pedido", style="Accent.TButton", command=self.calcular).pack(fill="x", pady=(22, 8))
+        ttk.Button(direita, text="Adicionar ao histórico", style="Secondary.TButton", command=self.adicionar_pedido).pack(fill="x")
+        ttk.Button(direita, text="Fechar pedido e pagar", style="Accent.TButton", command=self.abrir_pagamento).pack(fill="x", pady=(8, 0))
+        ttk.Button(direita, text="Limpar seleção", style="Secondary.TButton", command=self.limpar).pack(fill="x", pady=(8, 0))
+
+        rodape = ttk.Frame(self, padding=(28, 0, 28, 20))
+        rodape.pack(fill="both")
+        ttk.Label(rodape, textvariable=self.status, foreground="#146c94", background="#f4f7fb").pack(anchor="w", pady=(0, 7))
+        self.historico = tk.Listbox(rodape, height=5, font=("Segoe UI", 9), activestyle="none", borderwidth=1, relief="solid")
+        self.historico.pack(fill="x")
+
+    def _dados_validos(self):
+        try:
+            paginas = int(self.paginas.get())
+        except ValueError:
+            return None
+        return paginas if 1 <= paginas <= 20000 else None
+
+    def _atualizar_previa(self):
+        paginas = self._dados_validos()
+        if paginas is None:
+            self.resultado.set("—")
+            self.detalhes.set("Informe um número inteiro entre 1 e 20.000 páginas.")
+            return
+        cobraveis, desconto = calcular_paginas_cobraveis(paginas)
+        codigo = self.servico.get()
+        nome, preco = SERVICOS[codigo]
+        valor_extra = EXTRAS[self.extra.get()]
+        total = preco * cobraveis + valor_extra
+        self.resultado.set(self._moeda(total))
+        self.detalhes.set(f"{codigo} — {nome}\n{paginas} página(s) · desconto de {desconto}%\nPáginas cobradas: {cobraveis:.2f}\nEncadernação: {self._moeda(valor_extra)}")
+
+    @staticmethod
+    def _moeda(valor):
+        return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+    def calcular(self):
+        if self._dados_validos() is None:
+            messagebox.showerror("Quantidade inválida", "Digite um número inteiro de 1 a 20.000 páginas.")
+            return
+        self._atualizar_previa()
+        self.status.set("Pedido calculado. Você pode adicioná-lo ao histórico ou ajustar as opções.")
+
+    def adicionar_pedido(self):
+        paginas = self._dados_validos()
+        if paginas is None:
+            self.calcular()
+            return
+        cobraveis, desconto = calcular_paginas_cobraveis(paginas)
+        codigo = self.servico.get()
+        total = SERVICOS[codigo][1] * cobraveis + EXTRAS[self.extra.get()]
+        registro = f"Pedido {len(self.pedidos) + 1}: {codigo}, {paginas} pág., {self.extra.get()} — {self._moeda(total)}"
+        self.pedidos.append(registro)
+        self.historico.insert("end", registro)
+        self.status.set(f"Pedido adicionado ao histórico (desconto aplicado: {desconto}%).")
+        self.limpar(atualizar_status=False)
+
+    def limpar(self, atualizar_status=True):
+        self.servico.set("DIG")
+        self.paginas.set("1")
+        self.extra.set("Sem encadernação")
+        self._atualizar_previa()
+        if atualizar_status:
+            self.status.set("Seleção limpa. Pronto para um novo pedido.")
+
+    def _total_atual(self):
+        """Calcula o total da seleção atual; retorna None se as páginas forem inválidas."""
+        paginas = self._dados_validos()
+        if paginas is None:
+            return None
+        cobraveis, _ = calcular_paginas_cobraveis(paginas)
+        return SERVICOS[self.servico.get()][1] * cobraveis + EXTRAS[self.extra.get()]
+
+    def abrir_pagamento(self):
+        total = self._total_atual()
+        if total is None:
+            self.calcular()
+            return
+
+        janela = tk.Toplevel(self)
+        janela.title("Pagamento")
+        janela.geometry("510x490")
+        janela.resizable(False, False)
+        janela.configure(bg="#f4f7fb")
+        janela.transient(self)
+        janela.grab_set()
+
+        conteudo = ttk.Frame(janela, padding=28)
+        conteudo.pack(fill="both", expand=True)
+        ttk.Label(conteudo, text="Finalizar pagamento", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(conteudo, text=f"Total do pedido: {self._moeda(total)}", font=("Segoe UI", 13, "bold"), foreground="#146c94", background="#f4f7fb").pack(anchor="w", pady=(5, 20))
+        ttk.Label(conteudo, text="Escolha a forma de pagamento", style="Sub.TLabel").pack(anchor="w", pady=(0, 8))
+
+        for metodo, descricao in (("PIX", "Pagamento instantâneo"), ("Cartão de débito", "Aprovação na hora"), ("Cartão de crédito", "Pague com seu cartão")):
+            cartao = tk.Frame(conteudo, bg="white", highlightbackground="#d6e0ea", highlightthickness=1, cursor="hand2")
+            cartao.pack(fill="x", pady=5)
+            icone = tk.Canvas(cartao, width=48, height=48, bg="white", highlightthickness=0)
+            icone.pack(side="left", padx=(10, 8), pady=8)
+            self._desenhar_icone_pagamento(icone, metodo)
+            texto = tk.Frame(cartao, bg="white")
+            texto.pack(side="left", fill="x", expand=True)
+            tk.Label(texto, text=metodo, font=("Segoe UI", 11, "bold"), fg="#163b65", bg="white").pack(anchor="w")
+            tk.Label(texto, text=descricao, font=("Segoe UI", 9), fg="#52677d", bg="white").pack(anchor="w")
+            escolha = ttk.Radiobutton(cartao, variable=self.forma_pagamento, value=metodo)
+            escolha.pack(side="right", padx=14)
+            for widget in (cartao, icone, texto):
+                widget.bind("<Button-1>", lambda _evento, valor=metodo: self.forma_pagamento.set(valor))
+
+        botoes = ttk.Frame(conteudo)
+        botoes.pack(fill="x", pady=(19, 0))
+        ttk.Button(botoes, text="Voltar", style="Secondary.TButton", command=janela.destroy).pack(side="left")
+        ttk.Button(botoes, text="Confirmar pagamento", style="Accent.TButton", command=lambda: self.confirmar_pagamento(janela, total)).pack(side="right")
+
+    @staticmethod
+    def _desenhar_icone_pagamento(canvas, metodo):
+        """Desenha ícones simples em Canvas, sem bibliotecas ou imagens externas."""
+        if metodo == "PIX":
+            cor = "#20bfa9"
+            canvas.create_polygon(24, 4, 43, 24, 24, 44, 5, 24, fill=cor, outline="")
+            canvas.create_polygon(24, 12, 35, 24, 24, 36, 13, 24, fill="white", outline="")
+            canvas.create_text(24, 24, text="PIX", fill=cor, font=("Segoe UI", 8, "bold"))
+        elif metodo == "Cartão de débito":
+            canvas.create_rectangle(5, 10, 43, 38, fill="#1677b8", outline="")
+            canvas.create_rectangle(6, 17, 42, 22, fill="#0d4f7b", outline="")
+            canvas.create_text(24, 30, text="DÉBITO", fill="white", font=("Segoe UI", 6, "bold"))
+        else:
+            canvas.create_rectangle(5, 10, 43, 38, fill="#6b4ba3", outline="")
+            canvas.create_rectangle(6, 17, 42, 22, fill="#45306e", outline="")
+            canvas.create_text(24, 30, text="CRÉDITO", fill="white", font=("Segoe UI", 6, "bold"))
+
+    def confirmar_pagamento(self, janela, total):
+        metodo = self.forma_pagamento.get()
+        janela.destroy()
+        messagebox.showinfo("Pagamento aprovado", f"Pagamento de {self._moeda(total)} aprovado via {metodo}.\n\nObrigado por utilizar nossos serviços!")
+        self.status.set(f"Pagamento concluído via {metodo}. Pedido finalizado.")
+        self.limpar(atualizar_status=False)
+
+
+if __name__ == "__main__":
+    CopiadoraApp().mainloop()
